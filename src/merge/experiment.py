@@ -100,61 +100,76 @@ def _load_sd(name):
     return m.state_dict(), m.config
 
 
-def task_vector_stats(base, a, b):
+def task_vector_stats(base, a, b, nm=("a", "b")):
     rows = {}
     for kind in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj",
                  "embed_tokens", "norm"):  # fmt: skip
-        names = [n for n in base if kind in n and torch.is_floating_point(base[n])]
-        ta = torch.cat([task_vector(base[n], a[n]).flatten() for n in names])
-        tb = torch.cat([task_vector(base[n], b[n]).flatten() for n in names])
+        names_ = [n for n in base if kind in n and torch.is_floating_point(base[n])]
+        ta = torch.cat([task_vector(base[n], a[n]).flatten() for n in names_])
+        tb = torch.cat([task_vector(base[n], b[n]).flatten() for n in names_])
         both, conflict = interference([ta, tb])
-        rows[kind] = {"tensors": len(names), "norm_instruct": float(ta.norm()),
-                      "norm_coder": float(tb.norm()),
+        rows[kind] = {"tensors": len(names_), f"norm_{nm[0]}": float(ta.norm()),
+                      f"norm_{nm[1]}": float(tb.norm()),
                       "cosine": float(ta @ tb / (ta.norm() * tb.norm())),
                       "both_move": both, "sign_conflict": conflict}  # fmt: skip
         print(kind, json.dumps(rows[kind]), flush=True)
     return rows
 
 
-def run(out, merges):
-    from transformers import AutoTokenizer
+def run(out, merges, base_name=BASE, experts=None):
+    from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    experts = experts or EXPERTS
     os.makedirs(out, exist_ok=True)
-    ev = lambda model, name: subprocess.run(
-        [sys.executable, "-m", "merge.experiment", "eval", "--model", model,
-         "--out", os.path.join(out, name)], check=False)  # fmt: skip
-    for name, path in [("base", BASE), *EXPERTS.items()]:
+
+    def ev(model, name):
+        d = os.path.join(out, name)
+        os.makedirs(d, exist_ok=True)
+        for _ in range(2):  # one retry: Hub and dataset downloads fail transiently
+            with open(os.path.join(d, "eval.log"), "a") as log:
+                cmd = [
+                    sys.executable,
+                    "-m",
+                    "merge.experiment",
+                    "eval",
+                    "--model",
+                    model,
+                    "--out",
+                    d,
+                ]
+                subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False)
+            if os.path.exists(os.path.join(d, "eval.json")):
+                return
+
+    for name, path in [("base", base_name), *experts.items()]:
         if not os.path.exists(os.path.join(out, name, "eval.json")):
             ev(path, name)
-    base, cfg0 = _load_sd(BASE)
-    sds, cfgs = zip(*[_load_sd(p) for p in EXPERTS.values()], strict=True)
+    base, cfg0 = _load_sd(base_name)
+    sds, cfgs = zip(*[_load_sd(p) for p in experts.values()], strict=True)
     keys = ["hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
             "intermediate_size", "vocab_size", "rope_theta", "tie_word_embeddings"]  # fmt: skip
-    cmp = {k: [getattr(c, k, None) for c in (cfg0, *cfgs)] for k in keys}
+    cmp = {k: [str(getattr(c, k, None)) for c in (cfg0, *cfgs)] for k in keys}
     json.dump(cmp, open(os.path.join(out, "configs.json"), "w"), indent=1)
-    assert all(len(set(map(str, v[:3]))) == 1 for k, v in cmp.items() if k != "rope_theta"), cmp
+    assert all(len(set(v)) == 1 for v in cmp.values()), cmp
     stats_path = os.path.join(out, "task_vectors.json")
     if not os.path.exists(stats_path):
-        json.dump(task_vector_stats(base, *sds), open(stats_path, "w"), indent=1)
-    tok = AutoTokenizer.from_pretrained(EXPERTS["instruct"])
+        json.dump(task_vector_stats(base, *sds, nm=tuple(experts)), open(stats_path, "w"), indent=1)
+    first = list(experts.values())[0]
+    tok = AutoTokenizer.from_pretrained(first)
     for name in merges:
         if os.path.exists(os.path.join(out, name, "eval.json")):
             continue
         merged = merge_state_dicts(base, list(sds), **MERGES[name])
-        from transformers import AutoModelForCausalLM
-
-        model = AutoModelForCausalLM.from_pretrained(
-            EXPERTS["instruct"], torch_dtype=torch.bfloat16
-        )
+        model = AutoModelForCausalLM.from_pretrained(first, torch_dtype=torch.bfloat16)
         model.load_state_dict(merged)
-        tmp = os.path.join("/tmp", "merged_" + name)
+        tmp = os.path.join(tempfile.gettempdir(), "merged_" + name)
         model.save_pretrained(tmp)
         tok.save_pretrained(tmp)
         del model, merged
         ev(tmp, name)
         shutil.rmtree(tmp, ignore_errors=True)
     rows = {}
-    for name in ["base", *EXPERTS, *merges]:
+    for name in ["base", *experts, *merges]:
         p = os.path.join(out, name, "eval.json")
         if os.path.exists(p):
             r = json.load(open(p))
@@ -170,11 +185,14 @@ def main(argv=None):
     ap.add_argument("--out", default="results/qwen1.5b")
     ap.add_argument("--model")
     ap.add_argument("--merges", nargs="*", default=list(MERGES))
+    ap.add_argument("--base", default=BASE)
+    ap.add_argument("--expert", action="append", default=[], help="name=path (repeat)")
     a = ap.parse_args(argv)
     if a.cmd == "eval":
         evaluate(a.model, a.out)
     else:
-        run(a.out, a.merges)
+        experts = dict(e.split("=", 1) for e in a.expert) or None
+        run(a.out, a.merges, a.base, experts)
 
 
 if __name__ == "__main__":
