@@ -1,0 +1,74 @@
+{
+ "q_proj": {
+  "tensors": 56,
+  "norm_instruct": 2.7909891605377197,
+  "norm_coder": 250.6259002685547,
+  "cosine": 0.0622105710208416,
+  "both_move": 0.18649449944496155,
+  "sign_conflict": 0.44131389260292053
+ },
+ "k_proj": {
+  "tensors": 56,
+  "norm_instruct": 1.1102999448776245,
+  "norm_coder": 179.1713409423828,
+  "cosine": 0.03213154897093773,
+  "both_move": 0.18010230362415314,
+  "sign_conflict": 0.44419988989830017
+ },
+ "v_proj": {
+  "tensors": 56,
+  "norm_instruct": 1.125420331954956,
+  "norm_coder": 68.41554260253906,
+  "cosine": 0.06830062717199326,
+  "both_move": 0.1849362850189209,
+  "sign_conflict": 0.4420689642429352
+ },
+ "o_proj": {
+  "tensors": 28,
+  "norm_instruct": 2.723212242126465,
+  "norm_coder": 167.19778442382812,
+  "cosine": 0.06507225334644318,
+  "both_move": 0.18279175460338593,
+  "sign_conflict": 0.4453817903995514
+ },
+ "gate_proj": {
+  "tensors": 28,
+  "norm_instruct": 6.658507823944092,
+  "norm_coder": 499.3278503417969,
+  "cosine": 0.08230575174093246,
+  "both_move": 0.19380775094032288,
+  "sign_conflict": 0.4373577833175659
+ },
+ "up_proj": {
+  "tensors": 28,
+  "norm_instruct": 6.422085285186768,
+  "norm_coder": 493.9913330078125,
+  "cosine": 0.08103156089782715,
+  "both_move": 0.18643781542778015,
+  "sign_conflict": 0.43793022632598877
+ },
+ "down_proj": {
+  "tensors": 28,
+  "norm_instruct": 6.383473873138428,
+  "norm_coder": 448.95989990234375,
+  "cosine": 0.07809951901435852,
+  "both_move": 0.18669170141220093,
+  "sign_conflict": 0.44080471992492676
+ },
+ "embed_tokens": {
+  "tensors": 1,
+  "norm_instruct": 10.84422492980957,
+  "norm_coder": 357.1224365234375,
+  "cosine": 0.11743216216564178,
+  "both_move": 0.2501315772533417,
+  "sign_conflict": 0.37610694766044617
+ },
+ "norm": {
+  "tensors": 57,
+  "norm_instruct": 0.025470687076449394,
+  "norm_coder": 73.96643829345703,
+  "cosine": -0.007945136167109013,
+  "both_move": 5.710891855414957e-05,
+  "sign_conflict": 0.6000000238418579
+ }
+}
